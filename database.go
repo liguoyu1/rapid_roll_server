@@ -32,8 +32,17 @@ func InitDB() error {
 	DB.SetMaxIdleConns(5)
 	DB.SetConnMaxLifetime(5 * time.Minute)
 
-	if err = DB.Ping(); err != nil {
-		return fmt.Errorf("ping db: %w", err)
+	// Retry ping with backoff (MySQL may take time to start)
+	maxRetries := 10
+	for i := 0; i < maxRetries; i++ {
+		if err = DB.Ping(); err == nil {
+			break
+		}
+		log.Printf("[DB] Ping failed (attempt %d/%d): %v", i+1, maxRetries, err)
+		time.Sleep(2 * time.Second)
+	}
+	if err != nil {
+		return fmt.Errorf("ping db after %d retries: %w", maxRetries, err)
 	}
 
 	if err = createTables(); err != nil {
