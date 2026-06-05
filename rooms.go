@@ -22,7 +22,7 @@ type Room struct {
 	HostScore   int    `json:"host_score"`
 	GuestScore  int    `json:"guest_score"`
 	HostDeaths  int    `json:"host_deaths"`
-	GuestDeaths int   `json:"guest_deaths"`
+	GuestDeaths int    `json:"guest_deaths"`
 	Status      string `json:"status"`
 	CreatedAt   string `json:"created_at"`
 }

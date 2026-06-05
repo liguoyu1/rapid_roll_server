@@ -63,6 +63,11 @@ func main() {
 
 	mux.HandleFunc("/ws/", handleWebSocket)
 
+	// Static files (privacy policy, etc.)
+	mux.HandleFunc("/privacy", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "static/privacy.html")
+	})
+
 	// CORS middleware wrapper
 	handler := corsMiddleware(mux)
 

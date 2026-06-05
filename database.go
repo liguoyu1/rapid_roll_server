@@ -13,15 +13,73 @@ import (
 var DB *sql.DB
 
 func InitDB() error {
+	// Priority order for MySQL connection config:
+	// 1. MYSQL_URL — full connection URL (Railway standard)
+	// 2. MYSQLHOST + MYSQLUSER + MYSQLPASSWORD + MYSQLDATABASE — individual vars
+	// 3. RAILWAY_SERVICE_MYSQL_URL + defaults — Railway internal service DNS
+	if mysqlURL := getEnv("MYSQL_URL", ""); mysqlURL != "" {
+		return connectDB(parseURL(mysqlURL))
+	}
+
 	host := getEnv("MYSQLHOST", "localhost")
 	port := getEnv("MYSQLPORT", "3306")
 	user := getEnv("MYSQLUSER", "root")
 	pass := getEnv("MYSQLPASSWORD", "")
 	database := getEnv("MYSQLDATABASE", "rapid_roll")
 
+	// Railway v3 internal: use service-to-service DNS
+	if getEnv("RAILWAY_SERVICE_MYSQL_URL", "") != "" {
+		host = "mysql.railway.internal"
+	}
+
 	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&charset=utf8mb4",
 		user, pass, host, port, database)
+	return connectDB(dsn)
+}
 
+// parseURL converts mysql://user:pass@host:port/dbname → go-sql-driver DSN.
+func parseURL(mysqlURL string) string {
+	// mysql://root:password@host:3306/dbname
+	// Strip protocol prefix
+	if len(mysqlURL) > 8 && mysqlURL[:8] == "mysql://" {
+		mysqlURL = mysqlURL[8:]
+	}
+	// Split on @ to get credentials vs host+db
+	at := -1
+	for i, c := range mysqlURL {
+		if c == '@' {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		return mysqlURL + "?parseTime=true&charset=utf8mb4"
+	}
+	userPass := mysqlURL[:at]
+	hostPart := mysqlURL[at+1:]
+
+	// Split hostPart on / to get host:port and dbname
+	slash := -1
+	for i, c := range hostPart {
+		if c == '/' {
+			slash = i
+			break
+		}
+	}
+	var hostPort, dbname string
+	if slash >= 0 {
+		hostPort = hostPart[:slash]
+		dbname = hostPart[slash+1:]
+	} else {
+		hostPort = hostPart
+		dbname = "railway"
+	}
+
+	return fmt.Sprintf("%s@tcp(%s)/%s?parseTime=true&charset=utf8mb4",
+		userPass, hostPort, dbname)
+}
+
+func connectDB(dsn string) error {
 	var err error
 	DB, err = sql.Open("mysql", dsn)
 	if err != nil {
@@ -49,7 +107,7 @@ func InitDB() error {
 		return fmt.Errorf("create tables: %w", err)
 	}
 
-	log.Println("[DB] Connected:", host)
+	log.Println("[DB] Connected:", dsn)
 	return nil
 }
 
